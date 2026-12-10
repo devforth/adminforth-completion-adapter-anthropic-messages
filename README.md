@@ -19,15 +19,14 @@ import CompletionAdapterAntropicMessages from "@adminforth/completion-adapter-an
 
 const adapter = new CompletionAdapterAntropicMessages({
 	anthropicApiKey: process.env.ANTHROPIC_API_KEY as string,
-	model: "claude-sonnet-4-6",
+	model: "claude-sonnet-5-5",
 	extraRequestBodyParameters: {
-		// Turn extended thinking off. Leave it out for models that always think (Claude Opus 5.5, Sonnet 5.5, Fable 5 and Mythos 5.2).
-		thinking: { type: "disabled" },
+		metadata: { user_id: "..." },
 	},
 });
 ```
 
-`extraRequestBodyParameters` must not contain `temperature`, `top_p` or `top_k`. The adapter uses Anthropic API version `2026-10-21`, which returns a 400 error for these parameters on every model (see the [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters)).
+`model` defaults to `claude-sonnet-5-5`. `extraRequestBodyParameters` must not contain `temperature`, `top_p` or `top_k`: the adapter uses Anthropic API version `2026-10-21`, which returns a 400 error for these parameters on every model (see the [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters)). A `thinking` there replaces the thinking and effort the adapter derives from `reasoningEffort`; an `output_config` replaces only the effort.
 
 The adapter supports:
 
@@ -35,7 +34,7 @@ The adapter supports:
 - JSON Schema structured output via the Messages parse helper
 - tool calls
 - streaming output chunks
-- extended thinking when the token budget allows it
+- reasoning when `maxTokens` is at least 1152: adaptive thinking with an effort level on Claude 4.6 and later, a `budget_tokens` thinking budget on older models. With smaller `maxTokens` or `reasoningEffort: "none"`, Claude 5 and later models, which think even without a `thinking` setting, get the lowest effort (`low`)
 
 ## Related links
 

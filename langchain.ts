@@ -1,6 +1,7 @@
 import { ChatAnthropic } from "@langchain/anthropic";
 import type { AdapterOptions } from "./types.js";
 import {
+  DEFAULT_MODEL,
   getApiKey,
   mapReasoningToThinking,
   type ReasoningEffort,
@@ -86,27 +87,30 @@ export function createLangChainAgentSpec(params: {
   maxTokens: number;
   purpose: AgentModelPurpose;
 }) {
-  const extraRequestBodyParameters = {
-    ...(params.options.extraRequestBodyParameters || {}),
-  } as Record<string, unknown> & {
-    thinking?: { type: "enabled"; budget_tokens: number };
-  };
-  const thinking =
-    extraRequestBodyParameters.thinking ||
-    mapReasoningToThinking(
-      getAgentReasoningEffort(params.purpose),
-      params.maxTokens,
-    );
-
-  delete extraRequestBodyParameters.thinking;
+  const model = params.options.model || DEFAULT_MODEL;
+  const extra = params.options.extraRequestBodyParameters || {};
+  const { thinking, output_config, ...invocationKwargs } = {
+    // A thinking setting in extraRequestBodyParameters replaces the whole reasoning mapping.
+    ...(extra.thinking
+      ? {}
+      : mapReasoningToThinking(
+          model,
+          getAgentReasoningEffort(params.purpose),
+          params.maxTokens,
+        )),
+    ...extra,
+  } as Record<string, unknown>;
 
   return {
     model: new ChatAnthropic({
-      model: params.options.model || "claude-sonnet-4-5-20250929",
+      model,
       apiKey: getApiKey(params.options),
       maxTokens: params.maxTokens,
       ...(thinking ? { thinking } : {}),
-      invocationKwargs: extraRequestBodyParameters,
+      // As outputConfig, LangChain merges it with call-time outputConfig such as format; in invocationKwargs it would replace them.
+      outputConfig: output_config,
+      // thinking: undefined drops LangChain's default {type: "disabled"}, which Opus 5.5, Sonnet 5.5 and Fable reject.
+      invocationKwargs: { ...invocationKwargs, thinking },
     } as any),
     middleware: [createAnthropicPromptCachingMiddleware()],
   };
