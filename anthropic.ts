@@ -165,14 +165,46 @@ function mapTools(tools?: CompletionTool[]) {
   }));
 }
 
+export const DEFAULT_MODEL = "claude-sonnet-5-5";
+
+// Claude version from ids like claude-opus-4-6, claude-3-7-sonnet-20250219, anthropic.claude-sonnet-4-5-20250929-v1:0, anthropic/claude-opus-4.7.
+// shortcut: an id without "claude-<n>" (a proxy alias) gets adaptive thinking when reasoning is on; upgrade if aliases point at pre-4.6 models.
+function getClaudeVersion(model: string): number {
+  const match = /claude-(?:[a-z]+-)?(\d+)(?:[-.](\d)(?!\d))?/.exec(model);
+  return match ? Number(match[1]) + Number(match[2] ?? 0) / 10 : Infinity;
+}
+
+export type ReasoningParams = {
+  thinking?:
+    | { type: "enabled"; budget_tokens: number }
+    | { type: "adaptive"; display: "summarized" };
+  output_config?: { effort: "low" | "medium" | "high" | "xhigh" };
+};
+
 export function mapReasoningToThinking(
+  model: string,
   reasoningEffort: ReasoningEffort,
   maxTokens: number,
-): { type: "enabled"; budget_tokens: number } | undefined {
-  if (reasoningEffort === "none") return undefined;
-
+): ReasoningParams {
+  const version = getClaudeVersion(model);
   const availableBudget = maxTokens - 128;
-  if (availableBudget < 1024) return undefined;
+  if (reasoningEffort === "none" || availableBudget < 1024) {
+    // Claude 5+ thinks even without a thinking field, and thinking counts toward max_tokens; low is the least effort.
+    return Number.isFinite(version) && version >= 5 ? { output_config: { effort: "low" } } : {};
+  }
+
+  // Claude 4.6+ thinks adaptively; budget_tokens is deprecated there and rejected from 4.7 on.
+  if (version >= 4.6) {
+    const effort =
+      reasoningEffort === "minimal" ? "low"
+      : reasoningEffort === "xhigh" && version < 4.7 ? "high"
+      : reasoningEffort;
+    return {
+      // Without display, newer models return empty thinking text and reasoning chunks stay empty.
+      thinking: { type: "adaptive", display: "summarized" },
+      output_config: { effort },
+    };
+  }
 
   const ratioByEffort: Record<Exclude<ReasoningEffort, "none">, number> = {
     minimal: 0.25,
@@ -184,8 +216,10 @@ export function mapReasoningToThinking(
   const targetBudget = Math.floor(maxTokens * ratioByEffort[reasoningEffort]);
 
   return {
-    type: "enabled",
-    budget_tokens: Math.max(1024, Math.min(availableBudget, targetBudget)),
+    thinking: {
+      type: "enabled",
+      budget_tokens: Math.max(1024, Math.min(availableBudget, targetBudget)),
+    },
   };
 }
 
@@ -202,7 +236,7 @@ export class AnthropicMessagesService {
 
   async measureTokensCount(content: string): Promise<number> {
     const response = await this.getClient().messages.countTokens({
-      model: this.options.model || "claude-sonnet-4-5-20250929",
+      model: this.options.model || DEFAULT_MODEL,
       messages: [{ role: "user", content }],
     });
 
@@ -218,23 +252,20 @@ export class AnthropicMessagesService {
       tools,
       onChunk: streamChunkCallback,
     } = request;
-    const model = this.options.model || "claude-sonnet-4-5-20250929";
+    const model = this.options.model || DEFAULT_MODEL;
     const isStreaming = typeof streamChunkCallback === "function";
     const normalizedSchema = normalizeOutputSchema(requestOutputSchema);
     const extra = {
       ...(this.options.extraRequestBodyParameters || {}),
     } as Record<string, unknown>;
-    const thinking = extra.thinking || mapReasoningToThinking(
-      requestReasoningEffort,
-      requestMaxTokens,
-    );
 
     const body = {
       model,
       max_tokens: requestMaxTokens,
       messages: [{ role: "user", content }],
       tools: mapTools(tools),
-      ...(thinking ? { thinking } : {}),
+      // A thinking setting in extraRequestBodyParameters replaces the whole reasoning mapping.
+      ...(extra.thinking ? {} : mapReasoningToThinking(model, requestReasoningEffort, requestMaxTokens)),
       ...extra,
     } as Record<string, unknown>;
 
@@ -247,7 +278,7 @@ export class AnthropicMessagesService {
       }
 
       if (normalizedSchema) {
-        return this.completeWithStructuredOutput(
+        return await this.completeWithStructuredOutput(
           body,
           normalizedSchema,
           tools,
@@ -257,10 +288,10 @@ export class AnthropicMessagesService {
       }
 
       if (!isStreaming) {
-        return this.completeNonStreaming(body, tools);
+        return await this.completeNonStreaming(body, tools);
       }
 
-      return this.completeStreaming(body, tools, streamChunkCallback);
+      return await this.completeStreaming(body, tools, streamChunkCallback);
     } catch (error) {
       return {
         error: getErrorMessage(error),
@@ -290,6 +321,7 @@ export class AnthropicMessagesService {
     const parsedMessage = (await this.getClient().messages.parse({
       ...(body as any),
       output_config: {
+        ...(body.output_config as object | undefined),
         format: jsonSchemaOutputFormat(normalizedSchema),
       },
     } as any)) as AnthropicMessageLike;
@@ -406,7 +438,8 @@ export class AnthropicMessagesService {
 
       if (
         event.delta?.type === "thinking_delta" &&
-        typeof event.delta.thinking === "string"
+        typeof event.delta.thinking === "string" &&
+        event.delta.thinking !== ""
       ) {
         fullReasoning += event.delta.thinking;
         await streamChunkCallback?.(event.delta.thinking, {

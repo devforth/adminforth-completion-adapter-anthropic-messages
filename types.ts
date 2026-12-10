@@ -12,7 +12,7 @@ export interface AdapterOptions {
 
   /**
    * Model name. See https://docs.anthropic.com/en/docs/about-claude/models for available models.
-   * Default is `claude-sonnet-4-5-20250929`.
+   * Default is `claude-sonnet-5-5`.
    */
   model?: string;
 
