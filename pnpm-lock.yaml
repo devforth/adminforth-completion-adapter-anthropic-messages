@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@anthropic-ai/sdk':
-        specifier: ^0.137.0
-        version: 0.137.0(zod@4.3.6)
+        specifier: ^1.16.0
+        version: 1.16.0(zod@4.6.7)
       '@langchain/anthropic':
-        specifier: 1.3.26
-        version: 1.3.26(@langchain/core@1.5.1(@opentelemetry/api@1.10.0)(ws@8.20.0))
+        specifier: 1.6.7
+        version: 1.6.7(@langchain/core@1.5.1(@opentelemetry/api@1.10.0)(ws@8.20.0))
     devDependencies:
       '@langchain/core':
         specifier: 1.5.1
@@ -45,17 +45,8 @@ packages:
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
 
-  '@anthropic-ai/sdk@0.137.0':
-    resolution: {integrity: sha512-YpEnbPz8kWF1BWthwUCnRhci7OvDLSUO8NFKoevoPkjNkK9CJeibZITgxr9vhqOP8Le61e5tNDHFTxw1dc6Png==}
-    hasBin: true
-    peerDependencies:
-      zod: ^3.25.0 || ^4.0.0
-    peerDependenciesMeta:
-      zod:
-        optional: true
-
-  '@anthropic-ai/sdk@0.74.0':
-    resolution: {integrity: sha512-srbJV7JKsc5cQ6eVuFzjZO7UR3xEPJqPamHFIe29bs38Ij2IripoAhC0S5NslNbaFUYqBKypmmpzMTpqfHEUDw==}
+  '@anthropic-ai/sdk@1.16.0':
+    resolution: {integrity: sha512-cznGnPGLEixzaTsH7h06/k2Bq3ZwE8KqP5j/bZrQ4fYv13SQUqu/dAEuGaK233sW1JPIzmWLr7zE51U0WNhIHQ==}
     hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
@@ -233,11 +224,11 @@ packages:
       '@types/node':
         optional: true
 
-  '@langchain/anthropic@1.3.26':
-    resolution: {integrity: sha512-8gfnM1MzZkb3HVD0WjWeb/HFdP4cNGWSokhBtrwW0qSJN+b1j9oBMwWZaVdd+VBKsx4hqzv0bdrMzWje0TMw+g==}
+  '@langchain/anthropic@1.6.7':
+    resolution: {integrity: sha512-moj3cvXSpoBvCehdSxECKyRERTSKZLoqprrU1R4eXwGvdU1yzvQNsEfMouH1sSg5/BSd3bsZMr5oqxj510IQFw==}
     engines: {node: '>=20'}
     peerDependencies:
-      '@langchain/core': ^1.1.38
+      '@langchain/core': ^1.5.1
 
   '@langchain/core@1.5.1':
     resolution: {integrity: sha512-vPtTZGYxzpJBDJ4BHkPJZpC4+ceAFl+Fs1YCXy2VQiUsPRvNEJmXIE/sJLza5MroKRltPLMfJ/qIsSPHqUBr1w==}
@@ -2523,19 +2514,13 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@anthropic-ai/sdk@0.137.0(zod@4.3.6)':
+  '@anthropic-ai/sdk@1.16.0(zod@4.6.7)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.4.1
     optionalDependencies:
-      zod: 4.3.6
-
-  '@anthropic-ai/sdk@0.74.0(zod@4.3.6)':
-    dependencies:
-      json-schema-to-ts: 3.1.1
-    optionalDependencies:
-      zod: 4.3.6
+      zod: 4.6.7
 
   '@babel/code-frame@7.29.0':
     dependencies:
@@ -2690,11 +2675,11 @@ snapshots:
     optionalDependencies:
       '@types/node': 25.6.0
 
-  '@langchain/anthropic@1.3.26(@langchain/core@1.5.1(@opentelemetry/api@1.10.0)(ws@8.20.0))':
+  '@langchain/anthropic@1.6.7(@langchain/core@1.5.1(@opentelemetry/api@1.10.0)(ws@8.20.0))':
     dependencies:
-      '@anthropic-ai/sdk': 0.74.0(zod@4.3.6)
+      '@anthropic-ai/sdk': 1.16.0(zod@4.6.7)
       '@langchain/core': 1.5.1(@opentelemetry/api@1.10.0)(ws@8.20.0)
-      zod: 4.3.6
+      zod: 4.6.7
 
   '@langchain/core@1.5.1(@opentelemetry/api@1.10.0)(ws@8.20.0)':
     dependencies:
@@ -2811,7 +2796,7 @@ snapshots:
       '@scalar/helpers': 0.5.1
       nanoid: 5.1.9
       type-fest: 5.6.0
-      zod: 4.3.6
+      zod: 4.6.7
 
   '@sec-ant/readable-stream@0.4.1': {}
 

@@ -19,12 +19,15 @@ import CompletionAdapterAntropicMessages from "@adminforth/completion-adapter-an
 
 const adapter = new CompletionAdapterAntropicMessages({
 	anthropicApiKey: process.env.ANTHROPIC_API_KEY as string,
-	model: "claude-sonnet-4-5-20250929",
+	model: "claude-sonnet-4-6",
 	extraRequestBodyParameters: {
-		temperature: 0.7,
+		// Turn extended thinking off. Leave it out for models that always think (Claude Opus 5.5, Sonnet 5.5, Fable 5 and Mythos 5.2).
+		thinking: { type: "disabled" },
 	},
 });
 ```
+
+`extraRequestBodyParameters` must not contain `temperature`, `top_p` or `top_k`. The adapter uses Anthropic API version `2026-10-21`, which returns a 400 error for these parameters on every model (see the [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters)).
 
 The adapter supports:
 
