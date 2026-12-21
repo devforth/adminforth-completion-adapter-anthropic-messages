@@ -91,6 +91,15 @@ test("structured output keeps the effort next to the format", async () => {
   assert.equal(body.output_config.format.type, "json_schema");
 });
 
+test("complete() reports cache writes apart from uncached input", async () => {
+  reply = {
+    status: 200,
+    body: { ...message, usage: { input_tokens: 100, cache_read_input_tokens: 600, cache_creation_input_tokens: 300, output_tokens: 50 } },
+  };
+  const result = await new Adapter({ anthropicApiKey: "k" }).complete("q", 50);
+  assert.deepEqual(result.used_tokens, { input_uncached: 100, input_cached: 600, input_cache_write: 300, output: 50 });
+});
+
 test("complete() returns { error } on an API error", async () => {
   const adapter = new Adapter({ anthropicApiKey: "k" });
   reply = { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "bad thinking" } } };

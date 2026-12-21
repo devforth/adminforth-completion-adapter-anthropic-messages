@@ -57,6 +57,7 @@ type AnthropicUsage = {
 export type UsedTokens = {
   input_uncached: number;
   input_cached: number;
+  input_cache_write: number;
   output: number;
 };
 
@@ -116,13 +117,10 @@ function extractUsedTokens(data: AnthropicMessageLike): UsedTokens | undefined {
   const usage = data.usage;
   if (!usage) return undefined;
 
-  const inputTokens = usage.input_tokens ?? 0;
-  const cacheWriteTokens = usage.cache_creation_input_tokens ?? 0;
-  const cacheReadTokens = usage.cache_read_input_tokens ?? 0;
-
   return {
-    input_uncached: inputTokens + cacheWriteTokens,
-    input_cached: cacheReadTokens,
+    input_uncached: usage.input_tokens ?? 0,
+    input_cached: usage.cache_read_input_tokens ?? 0,
+    input_cache_write: usage.cache_creation_input_tokens ?? 0,
     output: usage.output_tokens ?? 0,
   };
 }
