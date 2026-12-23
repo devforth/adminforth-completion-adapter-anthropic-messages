@@ -303,7 +303,7 @@ export class AnthropicMessagesService {
       if (!apiKey) {
         throw new Error("anthropicApiKey is required");
       }
-      this.client = new Anthropic({ apiKey });
+      this.client = new Anthropic({ apiKey, timeout: 600_000 });
     }
 
     return this.client;
@@ -324,7 +324,7 @@ export class AnthropicMessagesService {
       },
     } as any)) as AnthropicMessageLike;
     const parsedOutput =
-      typeof parsedMessage.parsed_output === "undefined"
+      parsedMessage.parsed_output == null
         ? extractOutputText(parsedMessage)
         : JSON.stringify(parsedMessage.parsed_output);
     const parsedReasoning = extractReasoning(parsedMessage);
