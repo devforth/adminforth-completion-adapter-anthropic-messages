@@ -1,11 +1,16 @@
 import { ChatAnthropic } from "@langchain/anthropic";
+import { AIMessage, SystemMessage, type BaseMessage } from "@langchain/core/messages";
+import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { AdapterOptions } from "./types.js";
 import {
   DEFAULT_MODEL,
   getApiKey,
   mapReasoningToThinking,
+  tiesThinkingToConversation,
   type ReasoningEffort,
 } from "./anthropic.js";
+
+const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
 
 export type AgentModelPurpose = "primary" | "summary";
 
@@ -82,6 +87,47 @@ function createAnthropicPromptCachingMiddleware() {
   };
 }
 
+/**
+ * The agent adds each loaded tool right after its own fetch_tool_schema result. Claude takes the results of one step
+ * only together, and a system message only right before its answer, so the tools of a step go there in one message.
+ */
+function groupAddedTools(messages: BaseMessage[]): BaseMessage[] {
+  const grouped: BaseMessage[] = [];
+  let addedTools: LangChainContentBlock[] = [];
+  const addTools = () => {
+    if (addedTools.length > 0) {
+      grouped.push(new SystemMessage({ content: addedTools as any }));
+      addedTools = [];
+    }
+  };
+
+  for (const message of messages) {
+    if (SystemMessage.isInstance(message)) {
+      addedTools.push(...(message.content as LangChainContentBlock[]));
+      continue;
+    }
+    if (AIMessage.isInstance(message)) {
+      addTools();
+    }
+    grouped.push(message);
+  }
+  addTools();
+
+  return grouped;
+}
+
+function createAnthropicAddedToolsMiddleware() {
+  return {
+    name: "AnthropicAddedToolsMiddleware",
+    async wrapModelCall(
+      request: LangChainModelCallRequest & { messages: BaseMessage[] },
+      handler: (request: LangChainModelCallRequest) => unknown,
+    ) {
+      return handler({ ...request, messages: groupAddedTools(request.messages) });
+    },
+  };
+}
+
 export function createLangChainAgentSpec(params: {
   options: AdapterOptions;
   maxTokens: number;
@@ -89,7 +135,7 @@ export function createLangChainAgentSpec(params: {
 }) {
   const model = params.options.model || DEFAULT_MODEL;
   const extra = params.options.extraRequestBodyParameters || {};
-  const { thinking, output_config, ...invocationKwargs } = {
+  const { thinking: requestedThinking, output_config, ...invocationKwargs } = {
     // A thinking setting in extraRequestBodyParameters replaces the whole reasoning mapping.
     ...(extra.thinking
       ? {}
@@ -101,17 +147,47 @@ export function createLangChainAgentSpec(params: {
     ...extra,
   } as Record<string, unknown>;
 
+  // The user language, old images and the summary of a long chat still change the start of the conversation.
+  // Claude then drops the thinking after the change, without this setting it can refuse the request.
+  const dropsOutdatedThinking = tiesThinkingToConversation(model) && !extra.thinking;
+  const thinking = dropsOutdatedThinking
+    ? {
+        type: "adaptive",
+        ...(requestedThinking as object | undefined),
+        block_binding: { prefix_mismatch_behavior: "drop_block" },
+      }
+    : requestedThinking;
+
+  const chatModel = new ChatAnthropic({
+    model,
+    apiKey: getApiKey(params.options),
+    maxTokens: params.maxTokens,
+    ...(thinking ? { thinking } : {}),
+    ...(dropsOutdatedThinking ? { betas: [THINKING_BINDING_BETA] } : {}),
+    // As outputConfig, LangChain merges it with call-time outputConfig such as format; in invocationKwargs it would replace them.
+    outputConfig: output_config,
+    // thinking: undefined drops LangChain's default {type: "disabled"}, which Opus 5.5, Sonnet 5.5 and Fable reject.
+    invocationKwargs: { ...invocationKwargs, thinking },
+  } as any);
+  // LangChain does not know the newest models, such as Opus 5.6, yet
+  const takesToolsMidConversation = chatModel.profile.midConversationTools ?? tiesThinkingToConversation(model);
+
   return {
-    model: new ChatAnthropic({
-      model,
-      apiKey: getApiKey(params.options),
-      maxTokens: params.maxTokens,
-      ...(thinking ? { thinking } : {}),
-      // As outputConfig, LangChain merges it with call-time outputConfig such as format; in invocationKwargs it would replace them.
-      outputConfig: output_config,
-      // thinking: undefined drops LangChain's default {type: "disabled"}, which Opus 5.5, Sonnet 5.5 and Fable reject.
-      invocationKwargs: { ...invocationKwargs, thinking },
-    } as any),
-    middleware: [createAnthropicPromptCachingMiddleware()],
+    model: chatModel,
+    middleware: [
+      createAnthropicPromptCachingMiddleware(),
+      ...(takesToolsMidConversation ? [createAnthropicAddedToolsMiddleware()] : []),
+    ],
+    ...(takesToolsMidConversation
+      ? {
+          midConversationToolMessage: (tool: StructuredToolInterface) =>
+            new SystemMessage({
+              content: chatModel.formatStructuredToolToAnthropic([tool])!.map((definition) => ({
+                type: "tool_addition",
+                tool: { type: "tool_definition", definition },
+              })) as any,
+            }),
+        }
+      : {}),
   };
 }

@@ -172,6 +172,12 @@ function getClaudeVersion(model: string): number {
   return match ? Number(match[1]) + Number(match[2] ?? 0) / 10 : Infinity;
 }
 
+// From 5.1 on, Claude takes a thinking block back only while everything before it in the conversation is unchanged.
+export function tiesThinkingToConversation(model: string): boolean {
+  const version = getClaudeVersion(model);
+  return Number.isFinite(version) && version >= 5.1;
+}
+
 export type ReasoningParams = {
   thinking?:
     | { type: "enabled"; budget_tokens: number }
