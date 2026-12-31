@@ -36,6 +36,7 @@ type JsonSchemaObject = {
 type AnthropicMessageLike = {
   content?: Array<any>;
   stop_reason?: string | null;
+  stop_details?: { explanation?: string | null } | null;
   parsed_output?: unknown;
   usage?: AnthropicUsage;
 };
@@ -133,6 +134,12 @@ function extractToolUse(data: AnthropicMessageLike): AnthropicToolUseBlock | und
   }
 
   return undefined;
+}
+
+function getRefusalError(data: AnthropicMessageLike): { error?: string } {
+  return data.stop_reason === "refusal"
+    ? { error: data.stop_details?.explanation || "The model refused to answer" }
+    : {};
 }
 
 function stringifyToolResult(toolResult: unknown): string {
@@ -378,6 +385,7 @@ export class AnthropicMessagesService {
     }
 
     return {
+      ...getRefusalError(parsedMessage),
       content: parsedOutput || undefined,
       finishReason: parsedMessage.stop_reason || undefined,
       used_tokens: usedTokens,
@@ -412,6 +420,7 @@ export class AnthropicMessagesService {
     }
 
     return {
+      ...getRefusalError(message),
       content: extractOutputText(message) || undefined,
       finishReason: message.stop_reason || undefined,
       used_tokens: usedTokens,
@@ -520,6 +529,7 @@ export class AnthropicMessagesService {
     }
 
     return {
+      ...getRefusalError(message),
       content: fullContent || undefined,
       finishReason: message.stop_reason || undefined,
       used_tokens: usedTokens,

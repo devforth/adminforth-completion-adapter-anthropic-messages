@@ -149,12 +149,13 @@ export function createLangChainAgentSpec(params: {
 
   // The user language, old images and the summary of a long chat still change the start of the conversation.
   // Claude then drops the thinking after the change, without this setting it can refuse the request.
-  const dropsOutdatedThinking = tiesThinkingToConversation(model) && !extra.thinking;
+  const dropsOutdatedThinking =
+    tiesThinkingToConversation(model) && (!extra.thinking || (extra.thinking as { type?: string }).type === "adaptive");
   const thinking = dropsOutdatedThinking
     ? {
         type: "adaptive",
-        ...(requestedThinking as object | undefined),
         block_binding: { prefix_mismatch_behavior: "drop_block" },
+        ...(requestedThinking as object | undefined),
       }
     : requestedThinking;
 
@@ -169,8 +170,10 @@ export function createLangChainAgentSpec(params: {
     // thinking: undefined drops LangChain's default {type: "disabled"}, which Opus 5.5, Sonnet 5.5 and Fable reject.
     invocationKwargs: { ...invocationKwargs, thinking },
   } as any);
-  // LangChain does not know the newest models, such as Opus 5.6, yet
-  const takesToolsMidConversation = chatModel.profile.midConversationTools ?? tiesThinkingToConversation(model);
+  // LangChain does not know the newest models, such as Opus 5.6, yet.
+  // Amazon Bedrock (ids like anthropic.claude-opus-5-5) takes no tool definitions inside the conversation.
+  const takesToolsMidConversation =
+    !model.includes("anthropic.") && (chatModel.profile.midConversationTools ?? tiesThinkingToConversation(model));
 
   return {
     model: chatModel,

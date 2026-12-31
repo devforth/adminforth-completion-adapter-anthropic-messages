@@ -108,6 +108,16 @@ test("complete() reports cache writes apart from uncached input", async () => {
   assert.deepEqual(result.used_tokens, { input_uncached: 100, input_cached: 600, input_cache_write: 300, output: 50 });
 });
 
+test("complete() returns { error } when the model refuses", async () => {
+  const adapter = new Adapter({ anthropicApiKey: "k" });
+  const refused = { ...message, content: [], stop_reason: "refusal" };
+  reply = { status: 200, body: { ...refused, stop_details: { type: "refusal", category: "cyber", explanation: "not allowed" } } };
+  assert.equal((await adapter.complete("q", 1000)).error, "not allowed");
+  assert.equal((await adapter.complete("q", 1000, { type: "object", properties: {} })).error, "not allowed");
+  reply = { status: 200, body: refused };
+  assert.equal((await adapter.complete("q", 1000)).error, "The model refused to answer");
+});
+
 test("complete() returns { error } on an API error", async () => {
   const adapter = new Adapter({ anthropicApiKey: "k" });
   reply = { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "bad thinking" } } };
@@ -153,7 +163,7 @@ test("LangChain agent spec never sends thinking disabled", async () => {
   const ownBody = await lastBody(() =>
     own.getLangChainAgentSpec({ maxTokens: 4000, purpose: "primary" }).model.invoke("q"),
   );
-  assert.deepEqual(ownBody.thinking, { type: "adaptive" });
+  assert.deepEqual(ownBody.thinking, { type: "adaptive", block_binding: DROP_OUTDATED_THINKING });
   assert.equal(ownBody.output_config, undefined);
 });
 
@@ -231,7 +241,7 @@ test("only models that take tools inside the conversation get them there", () =>
   for (const model of ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-opus-5"]) {
     assert.equal(typeof agentSpec({ model }).midConversationToolMessage, "function", model);
   }
-  for (const model of ["claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-4-5", "my-proxy-alias"]) {
+  for (const model of ["claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-4-5", "my-proxy-alias", "anthropic.claude-sonnet-5-5", "us.anthropic.claude-opus-5-6"]) {
     assert.equal(agentSpec({ model }).midConversationToolMessage, undefined, model);
   }
 });
@@ -252,6 +262,10 @@ test("thinking that no longer matches the conversation is dropped instead of fai
   for (const model of ["claude-opus-5", "claude-sonnet-4-6", "my-proxy-alias"]) {
     assert.deepEqual(await sentThinking({ model }), { thinking: adaptive, betas: [] }, model);
   }
+  const sentOwn = (thinking) => sentThinking({ extraRequestBodyParameters: { thinking } });
   const own = { type: "adaptive", display: "omitted" };
-  assert.deepEqual(await sentThinking({ extraRequestBodyParameters: { thinking: own } }), { thinking: own, betas: [] });
+  assert.deepEqual((await sentOwn(own)).thinking, { ...own, block_binding: DROP_OUTDATED_THINKING });
+  const ownBinding = { ...own, block_binding: { prefix_mismatch_behavior: "error" } };
+  assert.deepEqual(await sentOwn(ownBinding), { thinking: ownBinding, betas: ["thinking-binding-controls-2026-08-01"] });
+  assert.deepEqual(await sentOwn({ type: "between_tools" }), { thinking: { type: "between_tools" }, betas: [] });
 });
